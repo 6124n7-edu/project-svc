@@ -1,0 +1,22 @@
+# Virtual environments
+.venv/
+sub_env/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Generated outputs & uploads
+outputs/
+*.png
+*.jpg
+*.jpeg
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+!samples/proxy_beans.png

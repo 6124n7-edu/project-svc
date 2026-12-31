@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sortasi Kualitas Kopi Robusta</title>
+  <style>
+    :root { --bg:#f6f3ee; --card:#fff; --ink:#1f1b18; --muted:#6b625b; --line:#e5ded5; --accent:#3b2618; --ok:#15803d; --warn:#b45309; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 24px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    header h1 { margin:0; font-size:1.15rem; }
+    .mode-switch, .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    button, .file-btn { border:1px solid var(--line); background:var(--card); color:var(--ink); padding:9px 14px; border-radius:8px; cursor:pointer; font-weight:600; font-size:0.9rem; }
+    button.primary, .file-btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    main { max-width:1160px; margin:20px auto; padding:0 16px; display:grid; grid-template-columns:1.6fr 1fr; gap:18px; }
+    @media (max-width:860px) { main { grid-template-columns:1fr; } }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+    .viewport { width:100%; aspect-ratio:4/3; background:#171412; border-radius:10px; overflow:hidden; display:flex; align-items:center; justify-content:center; color:#d6cfc7; }
+    .viewport img { width:100%; height:100%; object-fit:contain; }
+    .toolbar { margin-top:12px; }
+    .status-pill { padding:6px 12px; border-radius:999px; font-weight:700; font-size:0.85rem; background:#ece7e1; }
+    .status-ok { background:#dcfce7; color:var(--ok); }
+    .status-warn { background:#fef3c7; color:var(--warn); }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:12px; }
+    .stat { border:1px solid var(--line); border-radius:10px; padding:12px; }
+    .stat .label { font-size:0.8rem; color:var(--muted); }
+    .stat .val { font-size:1.4rem; font-weight:700; margin-top:4px; }
+    details { margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+    summary { cursor:pointer; font-weight:600; color:var(--muted); }
+    .param-row { display:grid; grid-template-columns:1fr 90px; gap:8px; align-items:center; margin-top:10px; font-size:0.88rem; }
+    .param-row input { padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sortasi Kualitas Biji Kopi Robusta</h1>
+    <div class="mode-switch">
+      <button id="btnGallery" class="primary" type="button">Unggah dari Galeri</button>
+      <button id="btnLive" type="button">Live Kamera</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="viewport" id="viewport"><span>Pilih foto nampan biji kopi atau aktifkan Live Kamera.</span></div>
+      <div class="toolbar">
+        <label class="file-btn primary">Pilih Foto<input id="fileInput" type="file" accept="image/*" hidden /></label>
+        <button id="btnAnalyze" type="button">Proses Foto</button>
+        <button id="btnStopLive" type="button" style="display:none;">Hentikan Kamera</button>
+        <span id="statusMsg" style="font-size:0.85rem;color:var(--muted);"></span>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>Ringkasan Hasil</strong>
+        <span id="qcBadge" class="status-pill">Menunggu</span>
+      </div>
+      <div class="grid-2">
+        <div class="stat"><div class="label">Total Biji</div><div class="val" id="totalBeans">0</div></div>
+        <div class="stat"><div class="label">Tingkat Cacat</div><div class="val" id="defectRate">0%</div></div>
+        <div class="stat"><div class="label">Normal</div><div class="val" id="cntNormal">0</div></div>
+        <div class="stat"><div class="label">Biji Hitam</div><div class="val" id="cntHitam">0</div></div>
+        <div class="stat"><div class="label">Biji Pecah</div><div class="val" id="cntPecah">0</div></div>
+        <div class="stat"><div class="label">Median Area</div><div class="val" id="medianArea">0 px</div></div>
+      </div>
+      <div class="toolbar"><button id="btnCsv" type="button">Unduh CSV</button></div>
+      <details>
+        <summary>Detail Teknis &amp; Kalibrasi</summary>
+        <div class="param-row"><label for="minArea">Min Area (px)</label><input id="minArea" type="number" value="400" /></div>
+        <div class="param-row"><label for="maxArea">Max Area (px)</label><input id="maxArea" type="number" value="12000" /></div>
+        <div class="param-row"><label for="darkV">Ambang Gelap (HSV V)</label><input id="darkV" type="number" value="55" /></div>
+      </details>
+    </aside>
+  </main>
+
+  <script>
+    let latestSummary = null, livePoll = null, selectedFile = null;
+    const viewport = document.getElementById("viewport"), fileInput = document.getElementById("fileInput"),
+          statusMsg = document.getElementById("statusMsg"), btnGallery = document.getElementById("btnGallery"),
+          btnLive = document.getElementById("btnLive"), btnStopLive = document.getElementById("btnStopLive");
+
+    const getParams = () => ({
+      min_area: document.getElementById("minArea").value || 400,
+      max_area: document.getElementById("maxArea").value || 12000,
+      dark_v_thresh: document.getElementById("darkV").value || 55,
+    });
+
+    function renderSummary(s) {
+      latestSummary = s;
+      const c = s.counts || {};
+      document.getElementById("totalBeans").textContent = s.total_beans ?? 0;
+      document.getElementById("defectRate").textContent = (s.defect_rate_pct ?? 0) + "%";
+      document.getElementById("cntNormal").textContent = c.Normal ?? 0;
+      document.getElementById("cntHitam").textContent = c["Biji Hitam"] ?? 0;
+      document.getElementById("cntPecah").textContent = c["Biji Pecah"] ?? 0;
+      document.getElementById("medianArea").textContent = (s.median_area_px ?? 0) + " px";
+      const badge = document.getElementById("qcBadge");
+      badge.textContent = s.qc_status || "Menunggu";
+      badge.className = "status-pill " + (s.qc_status === "Lolos QC" ? "status-ok" : "status-warn");
+    }
+
+    function stopLive() { if (livePoll) { clearInterval(livePoll); livePoll = null; } btnStopLive.style.display = "none"; }
+
+    btnGallery.addEventListener("click", () => {
+      stopLive(); btnGallery.classList.add("primary"); btnLive.classList.remove("primary");
+      viewport.innerHTML = "<span>Pilih foto nampan biji kopi lalu klik Proses Foto.</span>";
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      selectedFile = e.target.files[0] || null;
+      if (selectedFile) { statusMsg.textContent = selectedFile.name; analyzeUploadedFile(); }
+    });
+
+    async function analyzeUploadedFile() {
+      if (!selectedFile) { statusMsg.textContent = "Pilih file gambar dulu."; return; }
+      stopLive(); statusMsg.textContent = "Memproses...";
+      const fd = new FormData();
+      fd.append("image", selectedFile);
+      Object.entries(getParams()).forEach(([k, v]) => fd.append(k, v));
+      const res = await fetch("/api/analyze", { method: "POST", body: fd });
+      if (!res.ok) { statusMsg.textContent = "Gagal memproses."; return; }
+      const hdr = res.headers.get("X-QC-Summary");
+      if (hdr) renderSummary(JSON.parse(hdr));
+      const url = URL.createObjectURL(await res.blob());
+      viewport.innerHTML = `<img src="${url}" alt="Hasil Sortasi" />`;
+      statusMsg.textContent = "Selesai.";
+    }
+
+    document.getElementById("btnAnalyze").addEventListener("click", analyzeUploadedFile);
+
+    btnLive.addEventListener("click", () => {
+      btnLive.classList.add("primary"); btnGallery.classList.remove("primary"); btnStopLive.style.display = "inline-block";
+      const p = new URLSearchParams(getParams());
+      viewport.innerHTML = `<img src="/video_feed?${p.toString()}" alt="Live Kamera" />`;
+      statusMsg.textContent = "Live aktif.";
+      livePoll = setInterval(async () => {
+        const r = await fetch("/api/live_summary");
+        if (r.ok) renderSummary(await r.json());
+      }, 600);
+    });
+
+    btnStopLive.addEventListener("click", () => { stopLive(); viewport.innerHTML = "<span>Kamera dihentikan.</span>"; statusMsg.textContent = ""; });
+
+    document.getElementById("btnCsv").addEventListener("click", async () => {
+      if (!latestSummary) return;
+      const res = await fetch("/api/export-csv", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(latestSummary),
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = "ringkasan_qc_robusta.csv";
+      a.click();
+    });
+  </script>
+</body>
+</html>
